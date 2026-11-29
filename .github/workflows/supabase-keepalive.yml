@@ -4,9 +4,9 @@
 # Không ghi gì vào database, không cần service role key.
 #
 # Cần 2 secret ở GitHub → Settings → Secrets and variables → Actions:
-#   SUPABASE_URL       https://<ref>.supabase.co
-#   SUPABASE_ANON_KEY  Publishable key "sb_publishable_…" (Project Settings → API Keys)
-#                      hoặc anon key cũ "eyJ…" (tab Legacy API Keys). KHÔNG dùng secret / service_role key.
+#   SUPABASE_URL              https://<ref>.supabase.co
+#   SUPABASE_PUBLISHABLE_KEY  Publishable key "sb_publishable_…" (Project Settings → API Keys).
+#                             KHÔNG dùng secret key. Anon key cũ (JWT "eyJ…") không còn dùng.
 #
 # Lưu ý: GitHub tự tắt workflow theo lịch nếu repo không có commit trong 60 ngày;
 # khi đó vào tab Actions bật lại, hoặc bấm "Run workflow".
@@ -27,18 +27,19 @@ jobs:
       - name: Gọi Supabase
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
         run: |
-          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
-            echo "::error::Thiếu secret SUPABASE_URL hoặc SUPABASE_ANON_KEY"
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "::error::Thiếu secret SUPABASE_URL hoặc SUPABASE_PUBLISHABLE_KEY"
             exit 1
           fi
-          # Key cũ (anon, JWT "eyJ…") gửi kèm Authorization; key mới (sb_publishable_…) chỉ gửi apikey
-          auth=()
-          case "$SUPABASE_ANON_KEY" in eyJ*) auth=(-H "Authorization: Bearer $SUPABASE_ANON_KEY") ;; esac
+          case "$SUPABASE_PUBLISHABLE_KEY" in
+            sb_publishable_*) ;;
+            *) echo "::error::SUPABASE_PUBLISHABLE_KEY phải là key dạng sb_publishable_…"; exit 1 ;;
+          esac
           status=$(curl -sS -o /tmp/body -w '%{http_code}' --retry 3 --retry-delay 10 \
             -X POST "$SUPABASE_URL/rest/v1/rpc/site_resolve_domain" \
-            -H "apikey: $SUPABASE_ANON_KEY" "${auth[@]}" \
+            -H "apikey: $SUPABASE_PUBLISHABLE_KEY" \
             -H "Content-Type: application/json" \
             -d '{"p_host":"keepalive.invalid"}')
           echo "HTTP $status: $(cat /tmp/body)"
